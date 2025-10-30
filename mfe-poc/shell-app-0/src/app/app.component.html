@@ -1,0 +1,23 @@
+
+    <div style="padding: 20px; font-family: Arial, sans-serif;">
+      <h1>🏠 Shell Application</h1>
+      <p>This is the host/shell application that will load the Form MFE.</p>
+      
+      <div style="border: 2px solid #4CAF50; padding: 20px; margin: 20px 0; border-radius: 8px;">
+        <h2>📊 Received Data from MFE:</h2>
+        <div *ngIf="receivedData; else noData">
+          <p><strong>Name:</strong> {{ receivedData.name }}</p>
+          <p><strong>Email:</strong> {{ receivedData.email }}</p>
+          <p><strong>Message:</strong> {{ receivedData.message }}</p>
+          <p style="color: green;">✅ Data received successfully!</p>
+        </div>
+        <ng-template #noData>
+          <p style="color: gray;">No data received yet. Fill the form below.</p>
+        </ng-template>
+      </div>
+
+      <hr style="margin: 30px 0;">
+
+      <h2>📝 Form Micro-Frontend (Loaded Below):</h2>
+      <router-outlet></router-outlet>
+    </div>
