@@ -1,134 +1,238 @@
-## Angular Micro‑Frontend POC (Native Federation)
+# Angular Micro-Frontend POC (Native Federation) 🚧
 
-This repository contains a minimal micro‑frontend setup built with Angular 17 and @angular-architects/native-federation. It demonstrates:
+**Status:** Work in Progress (Active POC)
 
-- **Shell host** app (`shell-app-0`) loading a remote at runtime
-- **Remote MFE** (`form-mfe`) exposing a standalone component
-- **Event-based communication** from the MFE to the Shell using a CustomEvent (`formSubmitted`)
+This repository is intentionally evolving. Patterns, APIs, and integration approaches are being validated incrementally.
 
-### Tech Stack
-- **Angular** 17.x (standalone APIs)
-- **@angular-architects/native-federation** (Module Federation for Angular with ESM)
-- **es-module-shims** for import maps in browsers
+## Overview
 
-### Repository Structure
-- `form-mfe/` — Remote micro‑frontend exposing `./Component`
-- `shell-app-0/` — Shell/host application consuming the remote
+This repository contains a proof-of-concept micro-frontend architecture built with **Angular 17** using `@angular-architects/native-federation` (ESM-based Module Federation).
 
-### Prerequisites
-- Node.js 18+ (LTS recommended)
-- npm 9+ (or compatible package manager)
+The primary goal of this POC is to explore real-world micro-frontend integration patterns in Angular beyond basic remote loading — focusing on communication, contracts, and shared responsibilities between a shell and remotes.
 
-### Install Dependencies
-Run installs in each project folder:
+## What's Implemented
+
+### ✅ Current Capabilities
+
+- **Shell / Host application**
+  - Dynamically loads remote MFEs at runtime
+  - Resolves remotes via a federation manifest
+
+- **Remote MFE**
+  - Exposes a standalone Angular component
+  - Emits business events to the shell
+
+- **Loose Coupling**
+  - No compile-time imports between shell and remote
+  - Communication via browser-native mechanisms
+
+## 🚧 In Progress / Planned Work
+
+The following items are actively being explored and are not finalized yet:
+
+### 1️⃣ Common Service Sharing (WIP)
+
+Investigating safe patterns for sharing:
+
+- Authentication / user context
+- App-level configuration
+- Feature flags or global state
+
+**Key concerns:**
+
+- Singleton guarantees
+- Version compatibility
+- Avoiding hidden runtime coupling
+
+### 2️⃣ Parent → Child (Shell → Remote) Deep Integration (WIP)
+
+Moving beyond event-only communication:
+
+- Explicit inputs from Shell to Remote
+- Controlled lifecycle hooks
+- Clear ownership boundaries
+
+**Goal:** Enable composition, not tight coupling.
+
+### 3️⃣ Stronger Integration Contracts (Planned)
+
+- Typed event payloads
+- Clear public APIs for remotes
+- Reduced reliance on global window events
+
+## Tech Stack
+
+- **Angular 17.x** (Standalone APIs)
+- **@angular-architects/native-federation**
+- Native ESM federation (no webpack runtime)
+- **es-module-shims**
+- Import map support for modern browsers
+
+## Repository Structure
+
+```
+form-mfe/        → Remote micro-frontend (exposes a component)
+shell-app-0/    → Shell / host application
+```
+
+## Prerequisites
+
+- **Node.js 18+** (LTS recommended)
+- **npm 9+** (or compatible package manager)
+
+## Installation
+
+Install dependencies separately for each project:
 
 ```bash
 cd form-mfe && npm install
 cd ../shell-app-0 && npm install
 ```
 
-### Run Locally (Development)
+## Running Locally (Development)
+
 Start the remote first, then the shell:
 
 ```bash
 # Terminal 1
 cd form-mfe
-npm start      # serves on http://localhost:4301
+npm start      # http://localhost:4301
 
 # Terminal 2
 cd shell-app-0
-npm start      # serves on http://localhost:4300
+npm start      # http://localhost:4300
 ```
 
-Open the shell at `http://localhost:4300`. The shell loads the remote using the federation manifest.
+Open the shell application:
 
-Ports can be adjusted in each app’s `angular.json`:
-- `form-mfe`: `architect.serve.options.port` → 4301 (default)
-- `shell-app-0`: `architect.serve-original.options.port` → 4300 (default)
+👉 **http://localhost:4300**
 
-### How Federation Is Wired
-- The remote `form-mfe` exposes its component via `federation.config.js`:
+The shell dynamically loads the remote using the federation manifest.
 
-```12:14:form-mfe/federation.config.js
-  exposes: {
-    './Component': './src/app/form/form.component.ts',
-  },
-```
+## Port Configuration
 
-- The shell uses a manifest to locate remotes at runtime:
+Ports can be adjusted in `angular.json`:
 
-```1:3:shell-app-0/src/assets/federation.manifest.json
-{
-    "formMfe": "http://localhost:4301/remoteEntry.json"
+- **Remote (form-mfe)**
+  - `architect.serve.options.port` → `4301`
+
+- **Shell (shell-app-0)**
+  - `architect.serve-original.options.port` → `4300`
+
+## Federation Setup
+
+### Remote Exposure
+
+```javascript
+// form-mfe/federation.config.js
+exposes: {
+  './Component': './src/app/form/form.component.ts',
 }
 ```
 
-You can reference the remote by its key (e.g., `formMfe`) in your shell code when loading modules via native federation utilities.
+### Runtime Manifest (Shell)
 
-### Event‑Based Communication
-The MFE dispatches a `formSubmitted` CustomEvent with the submitted data, and the Shell listens for it.
-
-Remote (dispatching):
-```26:40:form-mfe/src/app/form/form.component.ts
-  onSubmit(): void {
-    if (this.contactForm.valid) {
-      const formData = this.contactForm.value;
-      const event = new CustomEvent('formSubmitted', { 
-        detail: formData,
-        bubbles: true,
-        composed: true 
-      });
-      window.dispatchEvent(event);
-      this.submitted = true;
-      // ...
-    }
-  }
+```json
+// shell-app-0/src/assets/federation.manifest.json
+{
+  "formMfe": "http://localhost:4301/remoteEntry.json"
+}
 ```
 
-Shell (listening):
-```16:25:shell-app-0/src/app/app.component.ts
-  constructor(private cdr: ChangeDetectorRef, private ngZone: NgZone){
-    window.addEventListener('formSubmitted', (event: any) => {
-      this.ngZone.run(() => {
-        this.receivedData = event.detail;
-        this.cdr.detectChanges();
-      });
-    });
-  }
+The shell resolves remotes by key, allowing environment-specific URLs without rebuilding.
+
+## Communication Pattern (Current)
+
+### Remote → Shell (Event-Based)
+
+Remote dispatches a business event:
+
+```typescript
+window.dispatchEvent(
+  new CustomEvent('formSubmitted', {
+    detail: formData,
+    bubbles: true,
+    composed: true
+  })
+);
 ```
 
-### Build
-Build each project separately:
+Shell listens and re-enters Angular zone:
+
+```typescript
+window.addEventListener('formSubmitted', (event: any) => {
+  this.ngZone.run(() => {
+    this.receivedData = event.detail;
+    this.cdr.detectChanges();
+  });
+});
+```
+
+⚠️ **This approach is intentionally simple and expected to evolve as stronger contracts are introduced.**
+
+## Build
+
+Build each project independently:
 
 ```bash
 cd form-mfe && npm run build
 cd ../shell-app-0 && npm run build
 ```
 
-Outputs:
-- `form-mfe/dist/form-mfe/` (contains `remoteEntry.json`, `importmap.json` and JS chunks)
-- `shell-app-0/dist/shell-app-0/`
+### Output
 
-To preview a production build locally, serve the `dist` folders with any static server (e.g., `npx http-server`), ensuring the shell can reach the remote’s `remoteEntry.json` via the URL configured in the manifest.
+- **form-mfe/dist/form-mfe/**
+  - `remoteEntry.json`
+  - `importmap.json`
+  - JS chunks
 
-### Deployment Notes
-- Host the remote’s `dist/form-mfe` assets at a public URL. Ensure `remoteEntry.json` is reachable.
-- Update the shell’s `src/assets/federation.manifest.json` to point to the deployed remote URL.
-- If shell and remote are on different domains, configure CORS as needed for asset requests.
+- **shell-app-0/dist/shell-app-0/**
+  - Shell application bundle
 
-### Troubleshooting
-- **Remote not loading (404 on remoteEntry.json)**: Verify the remote is running/built and the manifest URL is correct.
-- **Version conflicts**: This setup shares Angular packages as singletons with strict versions. Align Angular versions across apps.
-- **Port already in use**: Change the ports in each app’s `angular.json` or stop the conflicting process.
-- **Change detection not updating in shell**: Ensure event handling runs inside `NgZone` (as shown above).
+## Production Preview
 
-### Useful Scripts
-In both `form-mfe` and `shell-app-0`:
-- `npm start` — run dev server
-- `npm run build` — production build
-- `npm run watch` — watch build (development)
+You can serve the build artifacts using any static server:
 
-### License
+```bash
+npx http-server dist/
+```
+
+**Ensure:**
+
+- The shell can reach the remote's `remoteEntry.json`
+- Manifest URLs match the deployed environment
+
+## Deployment Notes
+
+- Host remote assets (`form-mfe/dist/form-mfe`) publicly
+- Update `federation.manifest.json` in the shell
+- Configure CORS if shell and remote are on different domains
+
+## Troubleshooting
+
+### Remote not loading (404 on remoteEntry.json)
+
+- Verify remote is running or deployed
+- Check manifest URL
+
+### Angular version conflicts
+
+- Align Angular versions across shell and remotes
+
+### Change detection not updating
+
+- Ensure event handling runs inside `NgZone`
+
+### Port already in use
+
+- Update ports in `angular.json`
+
+## Important Notes
+
+- ⚠️ **This is not production-ready**
+- APIs and patterns may change
+- The focus is on learning, trade-offs, and architecture clarity
+
+## License
+
 MIT
-
-
